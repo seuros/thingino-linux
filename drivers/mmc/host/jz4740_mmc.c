@@ -571,6 +571,28 @@ poll_timeout:
 	return true;
 }
 
+static bool jz4740_mmc_wait_fifo_not_empty(struct jz4740_mmc_host *host,
+					   struct mmc_data *data)
+{
+	unsigned int timeout = 0x800;
+	uint32_t status;
+
+	do {
+		status = readl(host->base + JZ_REG_MMC_STATUS);
+		if (!(status & JZ_MMC_STATUS_DATA_FIFO_EMPTY))
+			return false;
+		if (status & JZ_MMC_STATUS_READ_ERROR_MASK) {
+			jz4740_mmc_transfer_check_state(host, data);
+			return true;
+		}
+	} while (--timeout);
+
+	host->req->cmd->error = -ETIMEDOUT;
+	data->error = -ETIMEDOUT;
+
+	return true;
+}
+
 static bool jz4740_mmc_read_data(struct jz4740_mmc_host *host,
 				struct mmc_data *data)
 {
@@ -606,15 +628,15 @@ static bool jz4740_mmc_read_data(struct jz4740_mmc_host *host,
 		}
 
 		if (unlikely(i)) {
-			timeout = jz4740_mmc_poll_irq(host, JZ_MMC_IRQ_RXFIFO_RD_REQ);
-			if (unlikely(timeout))
-				goto poll_timeout;
-
 			while (i >= 4) {
+				if (jz4740_mmc_wait_fifo_not_empty(host, data))
+					goto pio_error;
 				*buf++ = readl(fifo_addr);
 				i -= 4;
 			}
 			if (unlikely(i > 0)) {
+				if (jz4740_mmc_wait_fifo_not_empty(host, data))
+					goto pio_error;
 				d = readl(fifo_addr);
 				memcpy(buf, &d, i);
 			}
@@ -632,6 +654,12 @@ static bool jz4740_mmc_read_data(struct jz4740_mmc_host *host,
 		status = readl(host->base + JZ_REG_MMC_STATUS);
 	}
 
+	return false;
+
+pio_error:
+	miter->consumed = (void *)buf - miter->addr;
+	data->bytes_xfered += miter->consumed;
+	sg_miter_stop(miter);
 	return false;
 
 poll_timeout:
@@ -806,12 +834,21 @@ static irqreturn_t jz_mmc_irq_worker(int irq, void *devid)
 
 		jz4740_mmc_transfer_check_state(host, data);
 
-		timeout = jz4740_mmc_poll_irq(host, JZ_MMC_IRQ_DATA_TRAN_DONE);
-		if (unlikely(timeout)) {
-			host->state = JZ4740_MMC_STATE_SEND_STOP;
-			break;
+		/*
+		 * On a PIO data error skip the DATA_TRAN_DONE wait but still
+		 * fall through to SEND_STOP, so req->stop is issued and the
+		 * card is returned to the transfer state rather than completing
+		 * mid-transaction.
+		 */
+		if (!data->error) {
+			timeout = jz4740_mmc_poll_irq(host,
+						      JZ_MMC_IRQ_DATA_TRAN_DONE);
+			if (unlikely(timeout)) {
+				host->state = JZ4740_MMC_STATE_SEND_STOP;
+				break;
+			}
+			jz4740_mmc_write_irq_reg(host, JZ_MMC_IRQ_DATA_TRAN_DONE);
 		}
-		jz4740_mmc_write_irq_reg(host, JZ_MMC_IRQ_DATA_TRAN_DONE);
 		fallthrough;
 
 	case JZ4740_MMC_STATE_SEND_STOP:
