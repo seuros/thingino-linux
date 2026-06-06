@@ -1519,8 +1519,14 @@ static int jz4775_mmc0_4bit_a_pins[] = { 0x15, 0x16, 0x17, };
 static int jz4775_mmc0_8bit_a_pins[] = { 0x04, 0x05, 0x06, 0x07, };
 static int jz4775_mmc0_1bit_e_pins[] = { 0x9c, 0x9d, 0x94, };
 static int jz4775_mmc0_4bit_e_pins[] = { 0x95, 0x96, 0x97, };
+/* T20: MSC0 is on Port B pins 0-5, func 0 (vendor MSC0_PORTB = 0x3<<4 | 0xf) */
+static int jz4775_mmc0_1bit_b_pins[] = { 0x20, 0x21, 0x22, };
+static int jz4775_mmc0_4bit_b_pins[] = { 0x23, 0x24, 0x25, };
 static int jz4775_mmc1_1bit_d_pins[] = { 0x78, 0x79, 0x74, };
 static int jz4775_mmc1_4bit_d_pins[] = { 0x75, 0x76, 0x77, };
+/* T20: MSC1 is on Port C pins 2-7, func 0 (vendor MSC1_PORTC = 0x3f<<2) */
+static int jz4775_mmc1_1bit_c_pins[] = { 0x42, 0x43, 0x44, };
+static int jz4775_mmc1_4bit_c_pins[] = { 0x45, 0x46, 0x47, };
 static int jz4775_mmc1_1bit_e_pins[] = { 0x9c, 0x9d, 0x94, };
 static int jz4775_mmc1_4bit_e_pins[] = { 0x95, 0x96, 0x97, };
 static int jz4775_mmc2_1bit_b_pins[] = { 0x3c, 0x3d, 0x34, };
@@ -1541,7 +1547,7 @@ static int jz4775_nemc_wait_pins[] = { 0x1b, };
 static int jz4775_nemc_cs1_pins[] = { 0x15, };
 static int jz4775_nemc_cs2_pins[] = { 0x16, };
 static int jz4775_nemc_cs3_pins[] = { 0x17, };
-static int jz4775_i2c0_pins[] = { 0x7e, 0x7f, };
+static int jz4775_i2c0_pins[] = { 0x0c, 0x0d, };
 static int jz4775_i2c1_pins[] = { 0x9e, 0x9f, };
 static int jz4775_i2c2_pins[] = { 0x80, 0x83, };
 static int jz4775_i2s_data_tx_pins[] = { 0xa3, };
@@ -1552,6 +1558,13 @@ static int jz4775_dmic_pins[] = { 0xaa, 0xab, };
 static int jz4775_cim_pins[] = {
 	0x26, 0x27, 0x28, 0x29,
 	0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31,
+};
+/* T20: sensor master clock on PA15, func 1 */
+static int jz4775_cim_mclk_pins[] = { 0x0f, };
+/* T20: DVP parallel low 10-bit on PA0..9, PA14, PA16, PA17, func 1 */
+static int jz4775_cim_dvp_pins[] = {
+	0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09,
+	0x0e, 0x10, 0x11,
 };
 static int jz4775_lcd_8bit_pins[] = {
 	0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x4c, 0x4d,
@@ -1623,8 +1636,12 @@ static const struct group_desc jz4775_groups[] = {
 	INGENIC_PIN_GROUP("mmc0-8bit-a", jz4775_mmc0_8bit_a, 1),
 	INGENIC_PIN_GROUP("mmc0-1bit-e", jz4775_mmc0_1bit_e, 0),
 	INGENIC_PIN_GROUP("mmc0-4bit-e", jz4775_mmc0_4bit_e, 0),
+	INGENIC_PIN_GROUP("mmc0-1bit-b", jz4775_mmc0_1bit_b, 0),
+	INGENIC_PIN_GROUP("mmc0-4bit-b", jz4775_mmc0_4bit_b, 0),
 	INGENIC_PIN_GROUP("mmc1-1bit-d", jz4775_mmc1_1bit_d, 0),
 	INGENIC_PIN_GROUP("mmc1-4bit-d", jz4775_mmc1_4bit_d, 0),
+	INGENIC_PIN_GROUP("mmc1-1bit-c", jz4775_mmc1_1bit_c, 0),
+	INGENIC_PIN_GROUP("mmc1-4bit-c", jz4775_mmc1_4bit_c, 0),
 	INGENIC_PIN_GROUP("mmc1-1bit-e", jz4775_mmc1_1bit_e, 1),
 	INGENIC_PIN_GROUP("mmc1-4bit-e", jz4775_mmc1_4bit_e, 1),
 	INGENIC_PIN_GROUP("mmc2-1bit-b", jz4775_mmc2_1bit_b, 0),
@@ -1641,7 +1658,7 @@ static const struct group_desc jz4775_groups[] = {
 	INGENIC_PIN_GROUP("nemc-cs1", jz4775_nemc_cs1, 0),
 	INGENIC_PIN_GROUP("nemc-cs2", jz4775_nemc_cs2, 0),
 	INGENIC_PIN_GROUP("nemc-cs3", jz4775_nemc_cs3, 0),
-	INGENIC_PIN_GROUP("i2c0-data", jz4775_i2c0, 0),
+	INGENIC_PIN_GROUP("i2c0-data", jz4775_i2c0, 1),
 	INGENIC_PIN_GROUP("i2c1-data", jz4775_i2c1, 0),
 	INGENIC_PIN_GROUP("i2c2-data", jz4775_i2c2, 1),
 	INGENIC_PIN_GROUP("i2s-data-tx", jz4775_i2s_data_tx, 1),
@@ -1650,6 +1667,8 @@ static const struct group_desc jz4775_groups[] = {
 	INGENIC_PIN_GROUP("i2s-sysclk", jz4775_i2s_sysclk, 2),
 	INGENIC_PIN_GROUP("dmic", jz4775_dmic, 1),
 	INGENIC_PIN_GROUP("cim-data", jz4775_cim, 0),
+	INGENIC_PIN_GROUP("cim-mclk", jz4775_cim_mclk, 1),
+	INGENIC_PIN_GROUP("cim-dvp", jz4775_cim_dvp, 1),
 	INGENIC_PIN_GROUP("lcd-8bit", jz4775_lcd_8bit, 0),
 	INGENIC_PIN_GROUP("lcd-16bit", jz4775_lcd_16bit, 0),
 	INGENIC_PIN_GROUP("lcd-18bit", jz4775_lcd_18bit, 0),
@@ -1685,9 +1704,11 @@ static const char *jz4775_ssi_groups[] = {
 static const char *jz4775_mmc0_groups[] = {
 	"mmc0-1bit-a", "mmc0-4bit-a", "mmc0-8bit-a",
 	"mmc0-1bit-e", "mmc0-4bit-e",
+	"mmc0-1bit-b", "mmc0-4bit-b",
 };
 static const char *jz4775_mmc1_groups[] = {
 	"mmc1-1bit-d", "mmc1-4bit-d",
+	"mmc1-1bit-c", "mmc1-4bit-c",
 	"mmc1-1bit-e", "mmc1-4bit-e",
 };
 static const char *jz4775_mmc2_groups[] = {
@@ -1708,7 +1729,7 @@ static const char *jz4775_i2s_groups[] = {
 	"i2s-data-tx", "i2s-data-rx", "i2s-clk-txrx", "i2s-sysclk",
 };
 static const char *jz4775_dmic_groups[] = { "dmic", };
-static const char *jz4775_cim_groups[] = { "cim-data", };
+static const char *jz4775_cim_groups[] = { "cim-data", "cim-mclk", "cim-dvp", };
 static const char *jz4775_lcd_groups[] = {
 	"lcd-8bit", "lcd-16bit", "lcd-18bit", "lcd-24bit",
 	"lcd-special", "lcd-generic",

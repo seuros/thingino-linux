@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Xiaomi Xiaofang iSC5 (Ingenic T20L / JZ4775) device tree
+ * For testing mainline V4L2 sensor drivers
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include "jz4775.dtsi"
+
+/ {
+	model = "Xiaomi Xiaofang iSC5 (T20L)";
+	compatible = "thingino,t20l-xiaofang", "xiaomi,xiaofang",
+		     "ingenic,jz4775";
+
+	aliases {
+		serial0 = &uart1;
+		mmc0 = &msc0;
+		mmc1 = &msc1;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+		/* Builtin DTB: U-Boot can't inject bootargs (no FDT passed), so the
+		 * full command line including root= must live here. */
+		bootargs = "earlycon console=ttyS0,115200n8 root=/dev/mtdblock4 rootfstype=squashfs rootwait init=/init clk_ignore_unused";
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x00000000 0x04000000>; /* 64MB */
+	};
+
+	/* Fixed regulators (always on) */
+	vcc_3v3: regulator-3v3 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc-3v3";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		regulator-always-on;
+	};
+
+	vcc_1v8: regulator-1v8 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc-1v8";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		regulator-always-on;
+	};
+};
+
+/* External 24MHz oscillator */
+&exclk {
+	clock-frequency = <24000000>;
+};
+
+/* UART controller at 0x10031000; Linux registers it as ttyS0 here. */
+&uart1 {
+	status = "okay";
+
+	pinctrl-names = "default";
+	pinctrl-0 = <&pins_uart1>;
+};
+
+/* I2C0 - JXF23 sensor at 0x40 */
+&i2c0 {
+	status = "okay";
+	clock-frequency = <100000>;
+
+	pinctrl-names = "default";
+	pinctrl-0 = <&pins_i2c0>;
+
+	jxf23: camera@40 {
+		compatible = "soi,jxf23";
+		reg = <0x40>;
+
+		clocks = <&cgu JZ4775_CLK_CIM0>;
+		clock-names = "xclk";
+
+		reset-gpios = <&gpa 18 GPIO_ACTIVE_HIGH>;
+
+		avdd-supply = <&vcc_3v3>;
+		dvdd-supply = <&vcc_1v8>;
+		dovdd-supply = <&vcc_3v3>;
+
+		port {
+			jxf23_out: endpoint {
+				bus-type = <5>; /* V4L2_FWNODE_BUS_TYPE_PARALLEL */
+				bus-width = <10>;
+				data-shift = <0>;
+				hsync-active = <1>;
+				vsync-active = <1>;
+				pclk-sample = <1>;
+			};
+		};
+	};
+};
+
+/* SFC NOR - boot/kernel/rootfs live here (SoC boots from this flash).
+ * Pins are already muxed by the boot ROM, so no pinctrl needed. */
+&sfc {
+	status = "okay";
+
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <50000000>;
+
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		/*
+		 * NOTE: thingino sizes the kernel/rootfs partitions dynamically
+		 * (align64k of the built images) and regenerates U-Boot's
+		 * mtdparts/kern_addr/kern_size to match. These fixed-partitions
+		 * MUST be kept in sync with that genimage layout (boot 320k,
+		 * env 64k, config 384k, then kernel/rootfs/extras). mtdblock4
+		 * must be "rootfs" for root=/dev/mtdblock4.
+		 */
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "boot";
+				reg = <0x000000 0x050000>;	/* 320k */
+			};
+			partition@50000 {
+				label = "env";
+				reg = <0x050000 0x010000>;	/* 64k */
+			};
+			partition@60000 {
+				label = "config";
+				reg = <0x060000 0x060000>;	/* 384k */
+			};
+			partition@c0000 {
+				label = "kernel";
+				reg = <0x0c0000 0x350000>;	/* 3392k */
+			};
+			partition@410000 {
+				label = "rootfs";
+				reg = <0x410000 0x460000>;	/* 4480k -> mtdblock4 */
+			};
+			partition@870000 {
+				label = "extras";
+				reg = <0x870000 0x790000>;	/* 7744k */
+			};
+		};
+	};
+};
+
+/* MMC0 - SD card (for rootfs + kernel) */
+&msc0 {
+	status = "okay";
+	bus-width = <4>;
+	max-frequency = <50000000>;
+	cd-gpios = <&gpb 11 GPIO_ACTIVE_LOW>;
+	vmmc-supply = <&vcc_3v3>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&pins_msc0>;
+	/* pdma is disabled (jz4780-dma hangs T20); drop the inherited DMA
+	 * phandles so the mmc probe uses PIO instead of deferring forever. */
+	/delete-property/ dmas;
+	/delete-property/ dma-names;
+};
+
+/* WiFi enable: WL_REG_EN = GPIO_PC(16), active-high. mmc-pwrseq-simple ACTIVE_LOW
+ * so the pin ends HIGH after post-power-on-delay, powering the RTL8189F before scan. */
+/ {
+	wifi_pwrseq: wifi-pwrseq {
+		compatible = "mmc-pwrseq-simple";
+		reset-gpios = <&gpc 16 GPIO_ACTIVE_LOW>;
+		post-power-on-delay-ms = <200>;
+	};
+};
+
+/* MMC1 - WiFi (RTL8189FTV over SDIO) */
+&msc1 {
+	status = "okay";
+	bus-width = <4>;
+	max-frequency = <50000000>;
+	non-removable;
+	cap-sdio-irq;
+	mmc-pwrseq = <&wifi_pwrseq>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&pins_msc1>;
+	vmmc-supply = <&vcc_3v3>;
+	/* pdma disabled (jz4780-dma hangs T20); drop DMA phandles so the mmc probe
+	 * doesn't defer forever on the absent provider -> PIO. */
+	/delete-property/ dmas;
+	/delete-property/ dma-names;
+};
+
+/* DMA controller — jz4780-dma init hangs T20 early; jz4740-mmc falls back to PIO. */
+&pdma {
+	status = "disabled";
+};
+
+&pinctrl {
+	pins_uart1: uart1 {
+		function = "uart1";
+		groups = "uart1-data";
+	};
+
+	pins_i2c0: i2c0 {
+		function = "i2c0";
+		groups = "i2c0-data";
+	};
+
+	pins_msc1: msc1 {
+		function = "mmc1";
+		groups = "mmc1-1bit-c", "mmc1-4bit-c";
+		bias-disable;
+	};
+
+	pins_msc0: msc0 {
+		function = "mmc0";
+		groups = "mmc0-1bit-b", "mmc0-4bit-b";
+		bias-disable;
+	};
+};
